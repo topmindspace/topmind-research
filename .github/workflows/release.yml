@@ -8,15 +8,15 @@ on:
     tags:
       - 'v*'
 
-permissions:
-  contents: write
-
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   release:
+    permissions:
+      contents: write
+      id-token: write
     runs-on: ubuntu-24.04
     env:
       # 检查会运行 scripts/*.py；不写字节码缓存，打包与 npm 包保持干净
@@ -31,7 +31,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
 
       # npm 发布的是 package.json 的版本；tag 对不上就停，避免 tag 与 npm 永久错位。
       # SKILL.md、技能 package.json、collect_feeds.py 与 CHANGELOG 的一致性由下一步 check_versions.py 检查。
@@ -80,15 +79,13 @@ jobs:
           body_path: ${{ runner.temp }}/release-notes.md
           files: release-assets/*
 
-      # 发 npm（与 tag 同步）。需要仓库 secret NPM_TOKEN（npm granular token，对 @topmindspace 有写权限）。
-      # 没配 secret 直接失败：Release 建好却悄悄跳过 npm，会留下一个看似成功、实际不完整的发版。
+      # npm Trusted Publisher: topmindspace/topmind-research, release.yml (publish only).
+      - name: Install npm CLI for trusted publishing
+        run: npm install --global npm@11.21.3 --ignore-scripts --no-audit --no-fund
+
       - name: Publish to npm (idempotent)
         run: |
           set -euo pipefail
-          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
-            echo "::error::NPM_TOKEN secret is not set — refusing to publish an npm-less release." >&2
-            exit 1
-          fi
           VERSION="$(node -p "require('./package.json').version")"
           PKG="$(node -p "require('./package.json').name")"
           echo "Checking whether ${PKG}@${VERSION} is already on the registry..."
@@ -124,8 +121,6 @@ jobs:
           fi
           echo "npm publish failed with exit ${rc} (not an already-published conflict)." >&2
           exit "$rc"
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       # 只保留最近 2 个 GitHub Release（只走 API 删除 Release），git tag 全部保留。
       # 不要运行 `git push origin :refs/tags/...`。旧 Release 页删除后，CHANGELOG.md 是完整历史。
