@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.7 — 2026-12-22
+
+- GitHub Actions 通过 npm Trusted Publishing 发布新版本，使用 OIDC 短期凭证，发包流程不再依赖长期令牌。
+
 ## 0.2.6 — 2026-10-24
 
 ### 优化
